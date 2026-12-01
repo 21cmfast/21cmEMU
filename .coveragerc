@@ -4,15 +4,6 @@ source =
     src/
     */site-packages/
 
-omit =
-    */models/**/*.py
-    */model_utils.py
-    */sample_pytorch.py
-    */sde.py
-    */utils.py
-    tests/
-    */tmp/
-
 [run]
 branch = True
 source = py21cmemu
