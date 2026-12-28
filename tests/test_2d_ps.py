@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -585,14 +587,21 @@ class TestGetPredMultiGPU:
 
         mh_in = MCGEmulatorInput()
         rng = np.random.default_rng(0)
-        params = mh_in.undo_normalization(rng.random((1, 11)))
+        # Draw inside the training ranges of both the summaries and the 2D PS.
+        lstm = mh_in.properties.lstm_limits[:-1]
+        ps = mh_in.properties.ps_limits[:-1]
+        low = np.maximum(lstm[:, 0], ps[:, 0])
+        high = np.minimum(lstm[:, 1], ps[:, 1])
+        params = low + rng.random((1, 11)) * (high - low)
 
-        emu_with_2d_ps.predict(
-            params,
-            ps_2d_redshifts=np.array([7.0, 10.0]),
-            n_realisations=n_real,
-            denoise=False,
-        )
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", message=".*outside the training range.*")
+            emu_with_2d_ps.predict(
+                params,
+                ps_2d_redshifts=np.array([7.0, 10.0]),
+                n_realisations=n_real,
+                denoise=False,
+            )
 
         assert captured.get("n_realisations") == n_real
         assert captured.get("denoise") is False
