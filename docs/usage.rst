@@ -69,9 +69,11 @@ Emulating 21cmFAST Summaries
 The emulator ``predict`` method accepts two kinds of input parameters:
 
 - Fully normalized parameters i.e. nine numbers :math:`\\in [0,1]`. These can either be in a ``numpy`` array
-  in the following order: ``['F_STAR10', 'ALPHA_STAR', 'F_ESC10', 'ALPHA_ESC', 'M_TURN', 't_STAR', 'L_X', 'NU_X_THRESH', 'X_RAY_SPEC_INDEX']`` or in a dictionary with these labels as keys.
+  in the following order: ``['F_STAR10', 'ALPHA_STAR', 'F_ESC10', 'ALPHA_ESC', 'M_TURN', 't_STAR', 'L_X', 'NU_X_THRESH', 'X_RAY_SPEC_INDEX']`` or in a dictionary with these labels as keys. Pass ``normalized=True`` to ``predict`` for these.
 
-- Parameters with the following units (same as ``21cmFAST``):
+- Parameters in the same units as ``21cmFAST`` (the default). The units of each parameter are listed in :mod:`py21cmemu.inputs`.
+
+``predict`` warns when a parameter lies outside the training range, where the emulator extrapolates.
 
 If you have ``21cmFAST`` installed, you can supply the parameters directly with the ``defining_dict`` attribute of ``p21.AstroParams`` objects.
 
@@ -83,7 +85,7 @@ Let's look at a basic example. After importing the emulator in the previous code
 
     import numpy as np
     theta = np.random.rand(9*5).reshape((5,9))
-    theta, output, output_errors = emu_instance.predict(theta)
+    theta, output, output_errors = emu_instance.predict(theta, normalized=True)
 
 The output here will contain all the summaries i.e. power spectrum, global 21-cm brightness temperature,
 IGM spin temperature, neutral fraction, as well as emulated $\tau_e$ and UV LFs.
@@ -105,7 +107,7 @@ parameters instead of 9.
     # Use 11 parameters for the minihalo model
     import numpy as np
     theta = np.random.rand(11*3).reshape((3, 11))
-    theta, output, errors = emu.predict(theta)
+    theta, output, errors = emu.predict(theta, normalized=True)
 
     # Access outputs with units (astropy Quantities)
     print(output.Tb.shape)      # Brightness temperature [mK]
