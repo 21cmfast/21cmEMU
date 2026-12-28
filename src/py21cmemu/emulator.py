@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -199,6 +200,30 @@ class Emulator:
             raise AttributeError(name)
         return getattr(self.properties, name)
 
+    def _warn_outside_training_range(
+        self, checks: list[tuple[np.ndarray, str, str]]
+    ) -> None:
+        """Warn once if any normalized parameter lies outside [0, 1].
+
+        Parameters
+        ----------
+        checks : list of (theta, kind, label)
+            Normalized parameters, the training limits they refer to, and a label
+            that starts the message for those limits.
+        """
+        clauses = []
+        for theta, kind, label in checks:
+            message = self.inputs.out_of_range_message(theta, kind=kind)
+            if message:
+                clauses.append(label + message)
+        if clauses:
+            warnings.warn(
+                "; ".join(clauses) + ". The emulator extrapolates. If the inputs"
+                " are normalized, pass normalized=True.",
+                UserWarning,
+                stacklevel=3,
+            )
+
     def predict(
         self,
         astro_params: ParamVecType,
@@ -210,6 +235,7 @@ class Emulator:
         sde: Any | None = None,
         denoise: bool = True,
         ps_sampling_method: str = "ode",
+        normalized: bool = False,
     ) -> tuple[
         np.ndarray | tuple[np.ndarray | None, np.ndarray],
         EmulatorOutput,
@@ -220,10 +246,10 @@ class Emulator:
         Parameters
         ----------
         astro_params : np.ndarray or dict
-            An array with the nine astro_params input all $\in [0,1]$ OR in the
-            21cmFAST AstroParams input units. Dicts (e.g. p21.AstroParams.defining_dict)
-            are also accepted formats. Arrays of only dicts are accepted as well
-            (for batch evaluation).
+            The astro parameters in 21cmFAST AstroParams input units, or
+            normalized to the training range if ``normalized=True``.
+            Dicts (e.g. p21.AstroParams.defining_dict) are also accepted formats.
+            Arrays of only dicts are accepted as well (for batch evaluation).
         verbose : bool, optional
             If True, prints the emulator prediction.
         ps_2d_redshifts : np.ndarray, optional
@@ -245,6 +271,12 @@ class Emulator:
             Sampling method for 2D PS: 'em' (Euler-Maruyama, default) or 'ode'
             (probability flow ODE). 'em' is stochastic and recommended for
             uncertainty quantification. 'ode' is deterministic.
+        normalized : bool, optional
+            Whether ``astro_params`` are normalized to the training range (each
+            range mapped linearly onto [0, 1]; for mcg, the training range of the
+            summaries) instead of in 21cmFAST units. Default False. A warning lists
+            any parameter outside the training range, where the emulator
+            extrapolates.
 
         Returns
         -------
@@ -256,7 +288,10 @@ class Emulator:
             The mean error on the test set (i.e. independent of theta).
         """
         if self.which_emulator == EMULATOR_ACG:
-            theta = self.inputs.make_param_array(astro_params, normed=True)
+            theta = self.inputs.make_param_array(
+                astro_params, normed=True, input_normalized=normalized
+            )
+            self._warn_outside_training_range([(theta, "PS", "")])
             # PyTorch inference
             theta_t = torch.tensor(theta, dtype=torch.float32, device=self.device)
             with torch.no_grad():
@@ -267,7 +302,10 @@ class Emulator:
             return theta, emu, errors
 
         if self.which_emulator == EMULATOR_RADIO:
-            theta = self.inputs.make_param_array(astro_params, normed=True)
+            theta = self.inputs.make_param_array(
+                astro_params, normed=True, input_normalized=normalized
+            )
+            self._warn_outside_training_range([(theta, "PS", "")])
             emu = RadioRawEmulatorOutput(
                 self.model(torch.tensor(theta, dtype=torch.float32, device=self.device))
                 .detach()
@@ -279,12 +317,18 @@ class Emulator:
             return theta, emu, errors
 
         theta_PS = (
-            self.inputs.make_param_array(astro_params, normed=True, kind="PS")
+            self.inputs.make_param_array(
+                astro_params, normed=True, kind="PS", input_normalized=normalized
+            )
             if self.emulate_2d_ps
             else None
         )
         theta_LSTM = self.inputs.make_param_array(
-            astro_params, normed=True, kind="LSTM"
+            astro_params, normed=True, kind="LSTM", input_normalized=normalized
+        )
+        self._warn_outside_training_range(
+            [(theta_LSTM, "summaries", "")]
+            + ([(theta_PS, "PS", "2D PS model: ")] if theta_PS is not None else [])
         )
 
         # Pass raw params to model - model handles formatting internally

@@ -5,6 +5,8 @@
 - The emulators run on Apple-silicon GPUs (PyTorch MPS backend). The device is chosen in the order CUDA, MPS, CPU.
 - New `device` argument of `Emulator` and `PY21CMEMU_DEVICE` environment variable to choose the device, e.g. `Emulator("acg", device="cpu")`.
 - The 2D PS samplers default to the same automatic device choice instead of `"cuda"`.
+- Fixed: `Emulator.predict` and `make_param_array` take parameters normalized to the training range again, now through an explicit argument: `predict(..., normalized=True)` and `make_param_array(..., input_normalized=True)`. Since v3.0.0 normalized inputs were read as 21cmFAST units and normalized a second time, without a warning. For mcg, normalized inputs refer to the training range of the summaries.
+- `predict` warns when a parameter lies outside the training range, where the emulator extrapolates. Inputs are still not clipped.
 
 ## v3 (mcg)
 

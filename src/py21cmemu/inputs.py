@@ -131,6 +131,10 @@ ParamVecType = Sequence[SingleParamVecType] | SingleParamVecType
 class EmulatorInput:
     """Class for handling emulator inputs."""
 
+    #: Training limits that a normalized input (every value in [0, 1]) refers to.
+    #: Only the mcg emulator has more than one set of limits.
+    NORMALIZED_INPUT_KIND: ClassVar[str] = "PS"
+
     def __init__(self, emulator: str = "default"):
         self.properties = emulator_properties(emulator=emulator)
 
@@ -160,6 +164,7 @@ class EmulatorInput:
         astro_params: ParamVecType,
         normed: bool = True,
         kind: str = "PS",
+        input_normalized: bool = False,
     ) -> np.ndarray:
         """Format the astro_params input to be a numpy array.
 
@@ -175,6 +180,13 @@ class EmulatorInput:
             each parameter's training range linearly onto [0, 1]. Inputs are not
             clipped, so parameters outside the training range give normalized
             values outside [0, 1] and the emulator extrapolates.
+        kind : str, optional
+            Which training limits to normalize to (only the mcg emulator has more
+            than one set: 'summaries'/'LSTM' or 'PS'/'PS_2D').
+        input_normalized : bool, optional
+            Whether ``astro_params`` are given normalized to the training range
+            (for mcg, the training range of the summaries) instead of in 21cmFAST
+            units. Default False.
         """
         if not hasattr(astro_params, "__len__"):
             raise TypeError(
@@ -193,9 +205,51 @@ class EmulatorInput:
             [self._format_single_theta_vector(theta) for theta in astro_params]
         )
 
+        if input_normalized:
+            theta = self.undo_normalization(theta, kind=self.NORMALIZED_INPUT_KIND)
+
         if normed:
             return self.normalize(theta, kind=kind)
         return theta
+
+    def out_of_range_message(
+        self, theta_normed: np.ndarray, kind: str = "PS"
+    ) -> str | None:
+        """Describe the parameters that lie outside the training range.
+
+        Parameters
+        ----------
+        theta_normed : np.ndarray
+            Normalized parameters, with shape (n_batch, n_params).
+        kind : str, optional
+            Which training limits ``theta_normed`` refers to (mcg only).
+
+        Returns
+        -------
+        str or None
+            One clause per parameter outside its training range, in physical
+            units, or None if every parameter lies inside its range.
+        """
+        theta_normed = np.atleast_2d(theta_normed)
+        outside = (theta_normed < 0) | (theta_normed > 1)
+        if not outside.any():
+            return None
+
+        n_sets, n_params = theta_normed.shape
+        low = self.undo_normalization(np.zeros((1, n_params)), kind=kind)[0]
+        high = self.undo_normalization(np.ones((1, n_params)), kind=kind)[0]
+        physical = self.undo_normalization(theta_normed, kind=kind)
+        clauses = []
+        for j in np.flatnonzero(outside.any(axis=0)):
+            key = str(self.astro_param_keys[j])
+            if n_sets == 1:
+                what = f"{key} = {physical[0, j]:.4g}"
+            else:
+                what = f"{key} (in {outside[:, j].sum()} of {n_sets} parameter sets)"
+            clauses.append(
+                f"{what} is outside the training range [{low[j]:.4g}, {high[j]:.4g}]"
+            )
+        return "; ".join(clauses)
 
     def make_list_of_dicts(
         self, theta: ParamVecType, normed: bool = True
@@ -385,6 +439,8 @@ class MCGEmulatorInput(EmulatorInput):
     Parameters in ``LOG_PARAMETERS`` must be supplied as log10 values.
     ``NU_X_THRESH`` is supplied in eV. All other parameters are linear.
     """
+
+    NORMALIZED_INPUT_KIND: ClassVar[str] = "summaries"
 
     #: Ordered mapping of all parameter names to their physical units.
     PARAMETERS: ClassVar[dict[str, str]] = {

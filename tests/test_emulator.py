@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -165,7 +166,8 @@ def test_mh_out_of_range_inputs_are_not_clipped(mh_emulator, param, value) -> No
     assert value < edge
 
     _, at_edge, _ = mh_emulator.predict({**theta, param: edge})
-    _, outside, _ = mh_emulator.predict({**theta, param: value})
+    with pytest.warns(UserWarning, match=f"{param} = .* is outside the training"):
+        _, outside, _ = mh_emulator.predict({**theta, param: value})
 
     assert not np.allclose(outside.Tb, at_edge.Tb)
     assert not np.allclose(outside.tau, at_edge.tau)
@@ -174,6 +176,50 @@ def test_mh_out_of_range_inputs_are_not_clipped(mh_emulator, param, value) -> No
 # ══════════════════════════════════════════════════════════════════════════════
 # V1 ACG (PyTorch) model tests (from test_main.py)
 # ══════════════════════════════════════════════════════════════════════════════
+
+
+@pytest.mark.parametrize("which", ["acg", "radio"])
+def test_predict_normalized_and_physical_inputs_agree(which) -> None:
+    """predict(..., normalized=True) matches the same point in physical units."""
+    emu = Emulator(emulator=which)
+    n = len(emu.inputs.astro_param_keys)
+    physical = emu.inputs.undo_normalization(np.full((1, n), 0.5))[0]
+    theta_n, out_n, _ = emu.predict(np.full(n, 0.5), normalized=True)
+    theta_p, out_p, _ = emu.predict(physical)
+    np.testing.assert_allclose(theta_n, 0.5)
+    np.testing.assert_allclose(theta_n, theta_p)
+    np.testing.assert_allclose(out_n.tau, out_p.tau)
+    np.testing.assert_allclose(out_n.Tb, out_p.Tb)
+
+
+def test_mh_predict_normalized_and_physical_inputs_agree(mh_emulator) -> None:
+    """For mcg, normalized inputs refer to the training range of the summaries."""
+    n = len(mh_emulator.inputs.astro_param_keys)
+    physical = mh_emulator.inputs.undo_normalization(
+        np.full((1, n), 0.5), kind="summaries"
+    )[0]
+    (_, theta_lstm_n), out_n, _ = mh_emulator.predict(np.full(n, 0.5), normalized=True)
+    (_, theta_lstm_p), out_p, _ = mh_emulator.predict(physical)
+    np.testing.assert_allclose(theta_lstm_n, 0.5)
+    np.testing.assert_allclose(theta_lstm_n, theta_lstm_p)
+    np.testing.assert_allclose(out_n.tau, out_p.tau)
+
+
+def test_predict_warns_outside_training_range() -> None:
+    """Normalized values passed without normalized=True give a warning."""
+    emu = Emulator(emulator="acg")
+    with pytest.warns(
+        UserWarning, match=r"M_TURN = 0\.5 is outside the training range \[8, 10\]"
+    ):
+        emu.predict(np.full(9, 0.5))
+
+
+def test_predict_no_warning_inside_training_range() -> None:
+    """Parameters inside the training range give no warning."""
+    emu = Emulator(emulator="acg")
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*outside the training range.*")
+        emu.predict(np.full(9, 0.5), normalized=True)
 
 
 def test_v1_pytorch_model():
