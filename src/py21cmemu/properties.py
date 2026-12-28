@@ -112,7 +112,13 @@ def get_emulator_aliases(emulator: str) -> list[str]:
 
 
 class EmulatorProperties:
-    """A class that contains the properties of the emulator."""
+    """A class that contains the properties of the emulator.
+
+    Each emulator's properties include the 21cmFAST settings of its training set,
+    as the dictionaries ``cosmo_params``, ``user_params`` and ``flag_options``.
+    These are informative only: their names and values follow the 21cmFAST version
+    that produced the training set, and the emulator does not take them as inputs.
+    """
 
     @property
     def normalized_quantities(self) -> list[str]:
