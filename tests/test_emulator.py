@@ -214,6 +214,15 @@ def test_predict_warns_outside_training_range() -> None:
         emu.predict(np.full(9, 0.5))
 
 
+def test_predict_warns_for_nan_input() -> None:
+    """A NaN parameter gives the same warning as one outside the training range."""
+    emu = Emulator(emulator="acg")
+    theta = np.full(9, 0.5)
+    theta[4] = np.nan
+    with pytest.warns(UserWarning, match=r"M_TURN = nan is outside the training range"):
+        emu.predict(theta, normalized=True)
+
+
 def test_predict_no_warning_inside_training_range() -> None:
     """Parameters inside the training range give no warning."""
     emu = Emulator(emulator="acg")
