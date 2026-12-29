@@ -25,6 +25,18 @@ def test_emulator_properties_factory_all_types():
     assert isinstance(emulator_properties("mcg"), MCGEmulatorProperties)
 
 
+@pytest.mark.parametrize("emulator", ["acg", "radio", "mcg"])
+def test_training_set_settings_are_informative_dicts(emulator):
+    """Each emulator records the 21cmFAST settings of its training set."""
+    props = emulator_properties(emulator)
+    for name in ("cosmo_params", "user_params", "flag_options"):
+        settings = getattr(props, name)
+        assert isinstance(settings, dict)
+        assert settings
+    assert "hlittle" in props.cosmo_params
+    assert "HII_DIM" in props.user_params
+
+
 def test_default_properties_normalized_quantities():
     """ACGEmulatorProperties.normalized_quantities uses base-class implementation."""
     props = emulator_properties("acg")

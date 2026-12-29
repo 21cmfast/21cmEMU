@@ -154,6 +154,78 @@ def test_make_list_of_dicts():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# Normalized inputs (input_normalized=True) and the out-of-range description
+# ══════════════════════════════════════════════════════════════════════════════
+
+_KINDS = {
+    ACGEmulatorInput: ("PS",),
+    RadioEmulatorInput: ("PS",),
+    MCGEmulatorInput: ("summaries", "PS"),
+}
+
+
+@pytest.mark.parametrize("input_cls", list(_KINDS))
+def test_make_param_array_input_normalized(input_cls):
+    """With input_normalized=True the values are read as normalized."""
+    inp = input_cls()
+    n = len(inp.astro_param_keys)
+    normed_input = np.full((1, n), 0.5)
+    physical = inp.undo_normalization(normed_input, kind=inp.NORMALIZED_INPUT_KIND)
+    for kind in _KINDS[input_cls]:
+        np.testing.assert_allclose(
+            inp.make_param_array(
+                normed_input, normed=True, kind=kind, input_normalized=True
+            ),
+            inp.make_param_array(physical, normed=True, kind=kind),
+        )
+    np.testing.assert_allclose(
+        inp.make_param_array(normed_input, normed=False, input_normalized=True),
+        physical,
+    )
+    np.testing.assert_allclose(
+        inp.make_param_array(
+            normed_input[0],
+            normed=True,
+            kind=inp.NORMALIZED_INPUT_KIND,
+            input_normalized=True,
+        ),
+        0.5,
+    )
+
+
+@pytest.mark.parametrize("input_cls", list(_KINDS))
+def test_make_param_array_default_reads_physical_units(input_cls):
+    """Without the flag, values in [0, 1] are read as 21cmFAST units."""
+    inp = input_cls()
+    n = len(inp.astro_param_keys)
+    values = np.full((1, n), 0.5)
+    kind = inp.NORMALIZED_INPUT_KIND
+    np.testing.assert_allclose(
+        inp.make_param_array(values, normed=True, kind=kind),
+        inp.normalize(values, kind=kind),
+    )
+
+
+@pytest.mark.parametrize("input_cls", list(_KINDS))
+def test_out_of_range_message(input_cls):
+    """Only parameters outside [0, 1] after normalization are described."""
+    inp = input_cls()
+    n = len(inp.astro_param_keys)
+    kind = inp.NORMALIZED_INPUT_KIND
+    assert inp.out_of_range_message(np.full((1, n), 0.5), kind=kind) is None
+
+    theta = np.full((1, n), 0.5)
+    theta[0, 0] = 1.5
+    message = inp.out_of_range_message(theta, kind=kind)
+    assert message.startswith(f"{inp.astro_param_keys[0]} = ")
+    assert message.count("outside the training range") == 1
+
+    batch = np.full((3, n), 0.5)
+    batch[1, 0] = -0.2
+    assert "(in 1 of 3 parameter sets)" in inp.out_of_range_message(batch, kind=kind)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # MHEmulatorInput structural tests (from test_v3.py)
 # ══════════════════════════════════════════════════════════════════════════════
 
