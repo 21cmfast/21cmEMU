@@ -225,6 +225,19 @@ def test_out_of_range_message(input_cls):
     assert "(in 1 of 3 parameter sets)" in inp.out_of_range_message(batch, kind=kind)
 
 
+@pytest.mark.parametrize("input_cls", list(_KINDS))
+def test_out_of_range_message_nan(input_cls):
+    """A NaN parameter is described like one outside the training range."""
+    inp = input_cls()
+    n = len(inp.astro_param_keys)
+    kind = inp.NORMALIZED_INPUT_KIND
+    theta = np.full((1, n), 0.5)
+    theta[0, 1] = np.nan
+    message = inp.out_of_range_message(theta, kind=kind)
+    assert message.startswith(f"{inp.astro_param_keys[1]} = nan is outside")
+    assert message.count("outside the training range") == 1
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # MHEmulatorInput structural tests (from test_v3.py)
 # ══════════════════════════════════════════════════════════════════════════════

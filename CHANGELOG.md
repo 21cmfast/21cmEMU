@@ -6,7 +6,7 @@
 - New `device` argument of `Emulator` and `PY21CMEMU_DEVICE` environment variable to choose the device, e.g. `Emulator("acg", device="cpu")`.
 - The 2D PS samplers default to the same automatic device choice instead of `"cuda"`.
 - Fixed: `Emulator.predict` and `make_param_array` take parameters normalized to the training range again, now through an explicit argument: `predict(..., normalized=True)` and `make_param_array(..., input_normalized=True)`. Since v3.0.0 normalized inputs were read as 21cmFAST units and normalized a second time, without a warning. For mcg, normalized inputs refer to the training range of the summaries.
-- `predict` warns when a parameter lies outside the training range, where the emulator extrapolates. Inputs are still not clipped.
+- `predict` warns when a parameter lies outside the training range, where the emulator extrapolates. Inputs are still not clipped. A NaN parameter gives the same warning.
 - Docs: the tutorials pass normalized inputs with `normalized=True` and plot the absolute errors of the acg emulator. The two 21cmFAST tutorials take the training-set settings from `emu.properties.cosmo_params`, `user_params` and `flag_options`, which are informative only, and compare with 21cmFAST v3, the version that produced the training set.
 
 ## v3 (mcg)

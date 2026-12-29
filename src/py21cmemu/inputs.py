@@ -227,11 +227,12 @@ class EmulatorInput:
         Returns
         -------
         str or None
-            One clause per parameter outside its training range, in physical
-            units, or None if every parameter lies inside its range.
+            One clause per parameter outside its training range or NaN, in
+            physical units, or None if every parameter lies inside its range.
         """
         theta_normed = np.atleast_2d(theta_normed)
-        outside = (theta_normed < 0) | (theta_normed > 1)
+        # NaN fails both comparisons, so it counts as outside the range.
+        outside = ~((theta_normed >= 0) & (theta_normed <= 1))
         if not outside.any():
             return None
 
